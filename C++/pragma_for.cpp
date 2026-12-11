@@ -1,40 +1,36 @@
+#include <array>
 #include <iostream>
 #include <omp.h>
 
-using namespace std;
+int main() {
+    constexpr int size = 100;
+    constexpr int requested_threads = 4;
+    std::array<int, size> a{}, b{}, sums{}, owners{};
 
-int main(){
-    int thread_id = 0;
-    int num_threads = 0;
-    double start = 0;
-    double end = 0; 
-    long long int i = 0;
-
-    const int SIZE = 100;
-    int* a = new int[SIZE];
-    int* b = new int[SIZE];
-    int* c = new int[SIZE];
-
-    omp_set_num_threads(4);
-
-    start = omp_get_wtime();
-    #pragma omp parallel shared(num_threads,i,a,b,c) private(thread_id)
-    {
-        num_threads = omp_get_num_threads();
-        thread_id = omp_get_thread_num();
-
-        #pragma omp for schedule(static, 25)
-        for(i = 0; i < SIZE ; i++){
-            c[i] = a[i] + b[i];
-            cout << "Hilo " << thread_id << " ejecuta " << i << "\n";
-        }
+    for (int i = 0; i < size; ++i) {
+        a[i] = i;
+        b[i] = 2 * i;
     }
-    end = omp_get_wtime();
-    cout << end - start << "\n\n";
 
-    delete[] a;
-    delete[] b;
-    delete[] c;
+    omp_set_dynamic(0);
+    omp_set_num_threads(requested_threads);
 
-    return 0;
+    // Each iteration writes to its own array elements.
+    #pragma omp parallel for schedule(static, 25)
+    for (int i = 0; i < size; ++i) {
+        sums[i] = a[i] + b[i];
+        owners[i] = omp_get_thread_num();
+    }
+
+    // Report in index order, after all workers have finished.
+    for (int i = 0; i < size; ++i) {
+        if (sums[i] != 3 * i) {
+            std::cerr << "Unexpected sum at index " << i << '\n';
+            return 1;
+        }
+        std::cout << "Index " << i << ": thread " << owners[i]
+                  << ", sum " << sums[i] << '\n';
+    }
+
+    std::cout << "Verified all " << size << " sums.\n";
 }
